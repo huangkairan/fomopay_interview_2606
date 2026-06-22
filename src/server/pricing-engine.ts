@@ -21,12 +21,13 @@ export class PricingEngine {
     if (baseQuote.status === "aging") spreadBp = spreadBp.plus(D(AGING_WIDEN_BP));
     if (baseQuote.synthetic) spreadBp = spreadBp.plus(D(SYNTHETIC_HOP_WIDEN_BP));
 
-    const mid = D(baseQuote.mid);
+    const baseBid = D(baseQuote.bid);
+    const baseAsk = D(baseQuote.ask);
     const skew = D(this.skewReader(pair));
     const spreadRate = bpToRate(spreadBp);
     const halfSpread = spreadRate.div(D("2"));
-    const rawBid = mid.mul(D("1").minus(halfSpread)).plus(skew);
-    const rawAsk = mid.mul(D("1").plus(halfSpread)).plus(skew);
+    const rawBid = baseBid.mul(D("1").minus(halfSpread)).plus(skew);
+    const rawAsk = baseAsk.mul(D("1").plus(halfSpread)).plus(skew);
     const precision = PAIR_PRECISION[pair];
 
     return {
