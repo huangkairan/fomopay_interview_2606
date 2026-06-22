@@ -28,13 +28,15 @@ export class PricingEngine {
     const halfSpread = spreadRate.div(D("2"));
     const rawBid = baseBid.mul(D("1").minus(halfSpread)).plus(skew);
     const rawAsk = baseAsk.mul(D("1").plus(halfSpread)).plus(skew);
+    const protectedBid = rawBid.lessThan(baseBid) ? rawBid : baseBid;
+    const protectedAsk = rawAsk.greaterThan(baseAsk) ? rawAsk : baseAsk;
     const precision = PAIR_PRECISION[pair];
 
     return {
       ...baseQuote,
       spreadBp: spreadBp.toString(),
-      roundedBid: roundBid(rawBid, precision).toFixed(precision),
-      roundedAsk: roundAsk(rawAsk, precision).toFixed(precision),
+      roundedBid: roundBid(protectedBid, precision).toFixed(precision),
+      roundedAsk: roundAsk(protectedAsk, precision).toFixed(precision),
       skew: skew.toString()
     };
   }

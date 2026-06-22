@@ -86,4 +86,48 @@ describe("合成盘与客户报价", () => {
     expect(quote?.synthetic).toBe(false);
     expect(quote?.spreadBp).toBe("1.2");
   });
+
+  it("直接盘正向偏斜后客户买价不高于底层买价", () => {
+    const store = new MarketStore();
+    store.set({ providerId: "A", pair: "EUR/USD", bid: "1.08490", ask: "1.08510", updatedAt: 1000, feeRate: "0.00002" });
+    const aggregator = new Aggregator(store, { now: () => 1100 });
+    const pricing = new PricingEngine(aggregator, new SyntheticBuilder(aggregator), () => "1");
+
+    const quote = pricing.quote("EUR/USD");
+
+    expect(quote && D(quote.roundedBid).lessThanOrEqualTo(D(quote.bid))).toBe(true);
+  });
+
+  it("直接盘负向偏斜后客户卖价不低于底层卖价", () => {
+    const store = new MarketStore();
+    store.set({ providerId: "A", pair: "EUR/USD", bid: "1.08490", ask: "1.08510", updatedAt: 1000, feeRate: "0.00002" });
+    const aggregator = new Aggregator(store, { now: () => 1100 });
+    const pricing = new PricingEngine(aggregator, new SyntheticBuilder(aggregator), () => "-1");
+
+    const quote = pricing.quote("EUR/USD");
+
+    expect(quote && D(quote.roundedAsk).greaterThanOrEqualTo(D(quote.ask))).toBe(true);
+  });
+
+  it("合成盘正负偏斜后客户报价不窄于底层合成买卖价", () => {
+    const positiveSkewStore = new MarketStore();
+    positiveSkewStore.set({ providerId: "A", pair: "EUR/USD", bid: "1.08490", ask: "1.08510", updatedAt: 1000, feeRate: "0.00002" });
+    positiveSkewStore.set({ providerId: "A", pair: "USD/JPY", bid: "156.990", ask: "157.010", updatedAt: 1000, feeRate: "0.00002" });
+    const positiveSkewAggregator = new Aggregator(positiveSkewStore, { now: () => 1100 });
+    const positiveSkewPricing = new PricingEngine(positiveSkewAggregator, new SyntheticBuilder(positiveSkewAggregator), () => "100");
+
+    const positiveSkewQuote = positiveSkewPricing.quote("EUR/JPY");
+
+    expect(positiveSkewQuote && D(positiveSkewQuote.roundedBid).lessThanOrEqualTo(D(positiveSkewQuote.bid))).toBe(true);
+
+    const negativeSkewStore = new MarketStore();
+    negativeSkewStore.set({ providerId: "A", pair: "EUR/USD", bid: "1.08490", ask: "1.08510", updatedAt: 1000, feeRate: "0.00002" });
+    negativeSkewStore.set({ providerId: "A", pair: "USD/JPY", bid: "156.990", ask: "157.010", updatedAt: 1000, feeRate: "0.00002" });
+    const negativeSkewAggregator = new Aggregator(negativeSkewStore, { now: () => 1100 });
+    const negativeSkewPricing = new PricingEngine(negativeSkewAggregator, new SyntheticBuilder(negativeSkewAggregator), () => "-100");
+
+    const negativeSkewQuote = negativeSkewPricing.quote("EUR/JPY");
+
+    expect(negativeSkewQuote && D(negativeSkewQuote.roundedAsk).greaterThanOrEqualTo(D(negativeSkewQuote.ask))).toBe(true);
+  });
 });
