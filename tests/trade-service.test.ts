@@ -129,7 +129,7 @@ describe("成交服务", () => {
     const service = new TradeService({
       quote: eurJpyQuoteLookup,
       inventory: {
-        list: async () => [{ currency: "JPY", amount: "-16000" }],
+        list: async () => [{ currency: "JPY", amount: "-17360" }],
         apply: async (deltas: InventoryRow[]) => deltas
       },
       hedge: { route: hedgeRoute },
@@ -157,8 +157,8 @@ describe("成交服务", () => {
 
     const receipt = await service.placeOrder(order);
 
-    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "buy", amount: "100" });
-    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "buy", amount: "100" })]);
+    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "buy", amount: "108.5" });
+    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "buy", amount: "108.5" })]);
   });
 
   it("欧元兑日元仅有日元负残差时通过卖出美元兑日元降低日元敞口", async () => {
@@ -176,8 +176,8 @@ describe("成交服务", () => {
 
     const receipt = await service.placeOrder(order);
 
-    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "sell", amount: "100" });
-    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "sell", amount: "100" })]);
+    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "sell", amount: "112" });
+    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "sell", amount: "112" })]);
   });
 
   it("存在残差但无可用对冲时仍返回已成交且对冲为空", async () => {
@@ -228,13 +228,13 @@ function clientQuote(overrides: Partial<ClientQuote> = {}): ClientQuote {
 }
 
 function eurJpyQuoteLookup(pair: OrderRequest["pair"]): ClientQuote {
-  if (pair === "USD/JPY") return clientQuote({ pair, bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160" });
+  if (pair === "USD/JPY") return clientQuote({ pair, bid: "155", ask: "160", mid: "157.5", roundedBid: "155", roundedAsk: "160" });
 
-  return clientQuote({ pair: "EUR/JPY", bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160", synthetic: true });
+  return clientQuote({ pair: "EUR/JPY", bid: "173.600", ask: "173.600", mid: "173.600", roundedBid: "173.600", roundedAsk: "173.600", synthetic: true });
 }
 
 function hedgeFill(request: HedgeRouteRequest): HedgeFill {
-  const price = request.pair === "USD/JPY" ? "160" : "1.08510";
+  const price = request.pair === "USD/JPY" ? (request.side === "buy" ? "160" : "155") : "1.08510";
   return {
     providerId: "A",
     pair: request.pair,
