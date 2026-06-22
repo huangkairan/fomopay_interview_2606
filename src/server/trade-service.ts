@@ -3,6 +3,8 @@ import type { ClientQuote, HedgeFill, InventoryRow, OrderRequest, TradeReceipt }
 import { calculateInternalization } from "./internalization";
 import { D } from "./money";
 
+type HedgeRouteRequest = { pair: OrderRequest["pair"]; side: OrderRequest["side"]; amount: string };
+
 interface Dependencies {
   quote(pair: OrderRequest["pair"]): ClientQuote | undefined;
   inventory: {
@@ -10,7 +12,7 @@ interface Dependencies {
     apply(deltas: InventoryRow[]): Promise<InventoryRow[]>;
   };
   hedge: {
-    route(request: { pair: OrderRequest["pair"]; side: OrderRequest["side"]; amount: string }): HedgeFill | undefined;
+    route(request: HedgeRouteRequest): HedgeFill | undefined;
   };
   save(receipt: TradeReceipt): Promise<void>;
 }
@@ -49,8 +51,16 @@ export class TradeService {
   private routeResidual(order: OrderRequest, residual: InventoryRow[]): HedgeFill[] {
     if (residual.length === 0) return [];
 
-    const hedge = this.deps.hedge.route({ pair: order.pair, side: order.side, amount: order.baseAmount });
-    return hedge ? [hedge] : [];
+    const requests = hedgeRequestsForResidual(order.pair, residual);
+    const hedges: HedgeFill[] = [];
+
+    for (const request of requests) {
+      const hedge = this.deps.hedge.route(request);
+      // v1 将无法路由的 residual 暂存为库存风险，回执 residual 保留该风险供后续服务处理。
+      if (hedge) hedges.push(hedge);
+    }
+
+    return hedges;
   }
 
   private rejected(order: OrderRequest, reason: string): TradeReceipt {
@@ -85,4 +95,50 @@ export function orderToDeltas(order: OrderRequest, price: string): InventoryRow[
     { currency: base, amount: baseAmount.toString() },
     { currency: quote, amount: quoteAmount.negated().toString() }
   ];
+}
+
+function hedgeRequestsForResidual(pair: OrderRequest["pair"], residual: InventoryRow[]): HedgeRouteRequest[] {
+  if (pair === "EUR/JPY") return hedgeRequestsForEurJpy(residual);
+
+  const [base] = pair.split("/") as [InventoryRow["currency"], InventoryRow["currency"]];
+  const baseResidual = sumResidual(residual, base);
+  if (baseResidual.isZero()) return [];
+
+  return [
+    {
+      pair,
+      side: baseResidual.isNegative() ? "buy" : "sell",
+      amount: baseResidual.abs().toString()
+    }
+  ];
+}
+
+function hedgeRequestsForEurJpy(residual: InventoryRow[]): HedgeRouteRequest[] {
+  const requests: HedgeRouteRequest[] = [];
+  const eurResidual = sumResidual(residual, "EUR");
+  const jpyResidual = sumResidual(residual, "JPY");
+
+  if (!eurResidual.isZero()) {
+    requests.push({
+      pair: "EUR/USD",
+      side: eurResidual.isNegative() ? "buy" : "sell",
+      amount: eurResidual.abs().toString()
+    });
+  }
+
+  if (!jpyResidual.isZero()) {
+    requests.push({
+      pair: "USD/JPY",
+      side: jpyResidual.isPositive() ? "sell" : "buy",
+      amount: jpyResidual.abs().toString()
+    });
+  }
+
+  return requests;
+}
+
+function sumResidual(residual: InventoryRow[], currency: InventoryRow["currency"]) {
+  return residual
+    .filter((row) => row.currency === currency)
+    .reduce((total, row) => total.plus(D(row.amount)), D("0"));
 }
