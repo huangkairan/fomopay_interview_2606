@@ -11,4 +11,8 @@ describe("金额工具", () => {
     expect(withFeeForBuy(D("1.08505"), D("0.00002")).toFixed(8)).toBe("1.08507170");
     expect(withFeeForSell(D("1.08505"), D("0.00002")).toFixed(8)).toBe("1.08502830");
   });
+
+  it("十进制计算不会泄漏二进制浮点误差", () => {
+    expect(D("0.1").plus(D("0.2")).toString()).toBe("0.3");
+  });
 });

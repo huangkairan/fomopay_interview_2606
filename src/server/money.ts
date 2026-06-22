@@ -4,7 +4,9 @@ Decimal.set({ precision: 32, rounding: Decimal.ROUND_HALF_UP });
 
 export type Dec = Decimal;
 
-export function D(value: string | number | Decimal): Decimal {
+const ONE = new Decimal(1);
+
+export function D(value: string | Decimal): Decimal {
   return new Decimal(value);
 }
 
@@ -21,11 +23,11 @@ export function roundAsk(value: Decimal, precision: number): Decimal {
 }
 
 export function withFeeForBuy(price: Decimal, feeRate: Decimal): Decimal {
-  return price.mul(D(1).plus(feeRate));
+  return price.mul(ONE.plus(feeRate));
 }
 
 export function withFeeForSell(price: Decimal, feeRate: Decimal): Decimal {
-  return price.mul(D(1).minus(feeRate));
+  return price.mul(ONE.minus(feeRate));
 }
 
 export function maxD(values: Decimal[]): Decimal {
