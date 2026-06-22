@@ -29,6 +29,7 @@ export class ProviderSimulator {
     this.timers.forEach((timer) => clearInterval(timer));
     this.timers.length = 0;
     this.running = false;
+    this.tick = 0;
   }
 
   private emitProvider(providerId: ProviderId): void {

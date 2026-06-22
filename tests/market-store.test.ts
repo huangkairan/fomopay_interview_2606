@@ -69,50 +69,76 @@ describe("行情内存仓库", () => {
 });
 
 describe("提供方模拟器", () => {
+  let 当前模拟器: ProviderSimulator | undefined;
+
   afterEach(() => {
+    当前模拟器?.stop();
+    当前模拟器 = undefined;
     vi.useRealTimers();
   });
 
   it("start() 后会发出初始报价", () => {
     vi.useFakeTimers();
-    const simulator = new ProviderSimulator();
-    const quotes: RawQuote[] = [];
-    simulator.onQuote((quote) => quotes.push(quote));
+    当前模拟器 = new ProviderSimulator();
+    const 报价列表: RawQuote[] = [];
+    当前模拟器.onQuote((quote) => 报价列表.push(quote));
 
-    simulator.start();
+    当前模拟器.start();
 
-    expect(quotes.length).toBeGreaterThan(0);
-    expect(new Set(quotes.map((quote) => quote.providerId))).toEqual(new Set(["A", "B", "C"]));
-
-    simulator.stop();
+    expect(报价列表.length).toBeGreaterThan(0);
+    expect(new Set(报价列表.map((quote) => quote.providerId))).toEqual(new Set(["A", "B", "C"]));
   });
 
-  it("重复 start() 不会重复发射初始报价", () => {
+  it("重复 start() 不会重复发射初始报价或注册额外定时器", () => {
     vi.useFakeTimers();
-    const simulator = new ProviderSimulator();
-    const quotes: RawQuote[] = [];
-    simulator.onQuote((quote) => quotes.push(quote));
+    当前模拟器 = new ProviderSimulator();
+    const 报价列表: RawQuote[] = [];
+    当前模拟器.onQuote((quote) => 报价列表.push(quote));
 
-    simulator.start();
-    const initialCount = quotes.length;
-    simulator.start();
+    当前模拟器.start();
+    const 初始数量 = 报价列表.length;
+    const 提供方A初始数量 = 报价列表.filter((quote) => quote.providerId === "A").length;
+    当前模拟器.start();
 
-    expect(quotes).toHaveLength(initialCount);
+    expect(报价列表).toHaveLength(初始数量);
 
-    simulator.stop();
+    vi.advanceTimersByTime(250);
+
+    expect(报价列表).toHaveLength(初始数量 + 提供方A初始数量);
   });
 
   it("stop() 后推进时间不再发出报价", () => {
     vi.useFakeTimers();
-    const simulator = new ProviderSimulator();
-    const quotes: RawQuote[] = [];
-    simulator.onQuote((quote) => quotes.push(quote));
+    当前模拟器 = new ProviderSimulator();
+    const 报价列表: RawQuote[] = [];
+    当前模拟器.onQuote((quote) => 报价列表.push(quote));
 
-    simulator.start();
-    const countAfterStart = quotes.length;
-    simulator.stop();
+    当前模拟器.start();
+    const 启动后数量 = 报价列表.length;
+    当前模拟器.stop();
     vi.advanceTimersByTime(5000);
 
-    expect(quotes).toHaveLength(countAfterStart);
+    expect(报价列表).toHaveLength(启动后数量);
+  });
+
+  it("stop() 后再次 start() 会重新发出稳定的初始报价集合", () => {
+    vi.useFakeTimers();
+    当前模拟器 = new ProviderSimulator();
+    const 报价列表: RawQuote[] = [];
+    当前模拟器.onQuote((quote) => 报价列表.push(quote));
+
+    当前模拟器.start();
+    const 初始数量 = 报价列表.length;
+    const 首批报价 = 报价列表.map(报价签名);
+    当前模拟器.stop();
+    当前模拟器.start();
+    const 再次启动报价 = 报价列表.slice(初始数量).map(报价签名);
+
+    expect(再次启动报价).toHaveLength(初始数量);
+    expect(再次启动报价).toEqual(首批报价);
   });
 });
+
+function 报价签名(quote: RawQuote): string {
+  return `${quote.providerId}:${quote.pair}:${quote.bid}:${quote.ask}:${quote.feeRate}`;
+}
