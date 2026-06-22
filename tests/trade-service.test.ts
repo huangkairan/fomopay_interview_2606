@@ -127,7 +127,7 @@ describe("成交服务", () => {
     const order: OrderRequest = { pair: "EUR/JPY", side: "buy", baseAmount: "100" };
     const hedgeRoute = vi.fn((request: HedgeRouteRequest) => hedgeFill(request));
     const service = new TradeService({
-      quote: () => clientQuote({ pair: "EUR/JPY", bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160", synthetic: true }),
+      quote: eurJpyQuoteLookup,
       inventory: {
         list: async () => [{ currency: "JPY", amount: "-16000" }],
         apply: async (deltas: InventoryRow[]) => deltas
@@ -142,11 +142,11 @@ describe("成交服务", () => {
     expect(receipt.hedges).toEqual([hedgeFill({ pair: "EUR/USD", side: "buy", amount: "100" })]);
   });
 
-  it("欧元兑日元仅有日元残差时通过美元兑日元对冲", async () => {
+  it("欧元兑日元仅有日元正残差时通过买入美元兑日元降低日元敞口", async () => {
     const order: OrderRequest = { pair: "EUR/JPY", side: "buy", baseAmount: "100" };
     const hedgeRoute = vi.fn((request: HedgeRouteRequest) => hedgeFill(request));
     const service = new TradeService({
-      quote: () => clientQuote({ pair: "EUR/JPY", bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160", synthetic: true }),
+      quote: eurJpyQuoteLookup,
       inventory: {
         list: async () => [{ currency: "EUR", amount: "100" }],
         apply: async (deltas: InventoryRow[]) => deltas
@@ -157,18 +157,38 @@ describe("成交服务", () => {
 
     const receipt = await service.placeOrder(order);
 
-    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "sell", amount: "16000" });
-    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "sell", amount: "16000" })]);
+    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "buy", amount: "100" });
+    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "buy", amount: "100" })]);
+  });
+
+  it("欧元兑日元仅有日元负残差时通过卖出美元兑日元降低日元敞口", async () => {
+    const order: OrderRequest = { pair: "EUR/JPY", side: "sell", baseAmount: "100" };
+    const hedgeRoute = vi.fn((request: HedgeRouteRequest) => hedgeFill(request));
+    const service = new TradeService({
+      quote: eurJpyQuoteLookup,
+      inventory: {
+        list: async () => [{ currency: "EUR", amount: "-100" }],
+        apply: async (deltas: InventoryRow[]) => deltas
+      },
+      hedge: { route: hedgeRoute },
+      save: async () => undefined
+    });
+
+    const receipt = await service.placeOrder(order);
+
+    expect(hedgeRoute).toHaveBeenCalledWith({ pair: "USD/JPY", side: "sell", amount: "100" });
+    expect(receipt.hedges).toEqual([hedgeFill({ pair: "USD/JPY", side: "sell", amount: "100" })]);
   });
 
   it("存在残差但无可用对冲时仍返回已成交且对冲为空", async () => {
     const order: OrderRequest = { pair: "EUR/USD", side: "buy", baseAmount: "1000000" };
     const hedgeRoute = vi.fn(() => undefined);
+    const apply = vi.fn(async (deltas: InventoryRow[]) => deltas);
     const service = new TradeService({
       quote: () => clientQuote(),
       inventory: {
         list: async () => [],
-        apply: async () => []
+        apply
       },
       hedge: { route: hedgeRoute },
       save: async () => undefined
@@ -178,7 +198,12 @@ describe("成交服务", () => {
 
     expect(hedgeRoute).toHaveBeenCalledOnce();
     expect(receipt.status).toBe("filled");
+    expect(receipt.residual).toEqual([
+      { currency: "EUR", amount: "-1000000" },
+      { currency: "USD", amount: "1085000" }
+    ]);
     expect(receipt.hedges).toEqual([]);
+    expect(totalByCurrency(apply.mock.calls[0][0])).toEqual({ EUR: "-1000000", USD: "1085000" });
   });
 });
 
@@ -202,15 +227,22 @@ function clientQuote(overrides: Partial<ClientQuote> = {}): ClientQuote {
   };
 }
 
+function eurJpyQuoteLookup(pair: OrderRequest["pair"]): ClientQuote {
+  if (pair === "USD/JPY") return clientQuote({ pair, bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160" });
+
+  return clientQuote({ pair: "EUR/JPY", bid: "160", ask: "160", mid: "160", roundedBid: "160", roundedAsk: "160", synthetic: true });
+}
+
 function hedgeFill(request: HedgeRouteRequest): HedgeFill {
+  const price = request.pair === "USD/JPY" ? "160" : "1.08510";
   return {
     providerId: "A",
     pair: request.pair,
     side: request.side,
     amount: request.amount,
-    rawPrice: "1.08510",
+    rawPrice: price,
     feeRate: "0.00002",
-    netPrice: "1.085121702"
+    netPrice: price
   };
 }
 

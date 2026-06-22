@@ -55,7 +55,7 @@ export class TradeService {
   private routeResidual(order: OrderRequest, residual: InventoryRow[]): HedgeFill[] {
     if (residual.length === 0) return [];
 
-    const requests = hedgeRequestsForResidual(order.pair, residual);
+    const requests = hedgeRequestsForResidual(order.pair, residual, (pair) => this.deps.quote(pair));
     const hedges: HedgeFill[] = [];
 
     for (const request of requests) {
@@ -101,8 +101,12 @@ export function orderToDeltas(order: OrderRequest, price: string): InventoryRow[
   ];
 }
 
-function hedgeRequestsForResidual(pair: OrderRequest["pair"], residual: InventoryRow[]): HedgeRouteRequest[] {
-  if (pair === "EUR/JPY") return hedgeRequestsForEurJpy(residual);
+function hedgeRequestsForResidual(
+  pair: OrderRequest["pair"],
+  residual: InventoryRow[],
+  quote: Dependencies["quote"]
+): HedgeRouteRequest[] {
+  if (pair === "EUR/JPY") return hedgeRequestsForEurJpy(residual, quote);
 
   const [base] = pair.split("/") as [InventoryRow["currency"], InventoryRow["currency"]];
   const baseResidual = sumResidual(residual, base);
@@ -117,7 +121,7 @@ function hedgeRequestsForResidual(pair: OrderRequest["pair"], residual: Inventor
   ];
 }
 
-function hedgeRequestsForEurJpy(residual: InventoryRow[]): HedgeRouteRequest[] {
+function hedgeRequestsForEurJpy(residual: InventoryRow[], quote: Dependencies["quote"]): HedgeRouteRequest[] {
   const requests: HedgeRouteRequest[] = [];
   const eurResidual = sumResidual(residual, "EUR");
   const jpyResidual = sumResidual(residual, "JPY");
@@ -131,11 +135,17 @@ function hedgeRequestsForEurJpy(residual: InventoryRow[]): HedgeRouteRequest[] {
   }
 
   if (!jpyResidual.isZero()) {
-    requests.push({
-      pair: "USD/JPY",
-      side: jpyResidual.isPositive() ? "sell" : "buy",
-      amount: jpyResidual.abs().toString()
-    });
+    const side = jpyResidual.isPositive() ? "buy" : "sell";
+    const usdJpy = quote("USD/JPY");
+    const price = usdJpy ? D(side === "buy" ? usdJpy.roundedAsk : usdJpy.roundedBid) : D("0");
+
+    if (price.isPositive()) {
+      requests.push({
+        pair: "USD/JPY",
+        side,
+        amount: jpyResidual.abs().div(price).toString()
+      });
+    }
   }
 
   return requests;
