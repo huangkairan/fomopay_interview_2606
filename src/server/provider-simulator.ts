@@ -7,6 +7,7 @@ type QuoteHandler = (quote: RawQuote) => void;
 export class ProviderSimulator {
   private readonly timers: NodeJS.Timeout[] = [];
   private readonly handlers: QuoteHandler[] = [];
+  private running = false;
   private tick = 0;
 
   onQuote(handler: QuoteHandler): void {
@@ -14,6 +15,9 @@ export class ProviderSimulator {
   }
 
   start(): void {
+    if (this.running) return;
+
+    this.running = true;
     (Object.keys(PROVIDER_INTERVAL_MS) as ProviderId[]).forEach((providerId) => {
       const timer = setInterval(() => this.emitProvider(providerId), PROVIDER_INTERVAL_MS[providerId]);
       this.timers.push(timer);
@@ -23,6 +27,8 @@ export class ProviderSimulator {
 
   stop(): void {
     this.timers.forEach((timer) => clearInterval(timer));
+    this.timers.length = 0;
+    this.running = false;
   }
 
   private emitProvider(providerId: ProviderId): void {
