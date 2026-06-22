@@ -23,17 +23,21 @@ describe("成交服务", () => {
   });
 
   it("缺少可报价货币对时拒绝订单", async () => {
+    const save = vi.fn(async (_receipt: TradeReceipt) => undefined);
     const service = new TradeService({
       quote: () => undefined,
       inventory: { list: async () => [], apply: async () => [] },
       hedge: { route: () => undefined },
-      save: async () => undefined
+      save
     });
 
     const receipt = await service.placeOrder({ pair: "EUR/USD", side: "buy", baseAmount: "1000000" });
 
     expect(receipt.status).toBe("rejected");
     expect(receipt.reason).toBe("无可用客户报价");
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0][0].status).toBe("rejected");
+    expect(save.mock.calls[0][0].reason).toBe("无可用客户报价");
   });
 
   it("完全内部化时不调用对冲路由", async () => {

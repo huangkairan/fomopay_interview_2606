@@ -22,7 +22,11 @@ export class TradeService {
 
   async placeOrder(order: OrderRequest): Promise<TradeReceipt> {
     const quote = this.deps.quote(order.pair);
-    if (!quote) return this.rejected(order, "无可用客户报价");
+    if (!quote) {
+      const receipt = this.rejected(order, "无可用客户报价");
+      await this.deps.save(receipt);
+      return receipt;
+    }
 
     const price = order.side === "buy" ? quote.roundedAsk : quote.roundedBid;
     const deltas = orderToDeltas(order, price);
