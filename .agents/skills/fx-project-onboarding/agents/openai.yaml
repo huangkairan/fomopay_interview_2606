@@ -1,0 +1,4 @@
+interface:
+  display_name: "外汇项目接手"
+  short_description: "指导新人理解架构验证现状并继续开发外汇报价引擎项目"
+  default_prompt: "使用 $fx-project-onboarding 接手当前外汇报价引擎项目，并给出继续开发计划。"

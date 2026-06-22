@@ -1,0 +1,4 @@
+interface:
+  display_name: "新增流动性提供方"
+  short_description: "指导在外汇报价引擎中安全新增并验证一个流动性提供方"
+  default_prompt: "使用 $fx-add-liquidity-provider 为当前外汇报价引擎新增一个 LP。"

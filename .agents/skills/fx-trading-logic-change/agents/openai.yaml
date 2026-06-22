@@ -1,0 +1,4 @@
+interface:
+  display_name: "修改交易核心逻辑"
+  short_description: "指导修改报价内部化残差对冲精度和成交回执核心逻辑流程"
+  default_prompt: "使用 $fx-trading-logic-change 修改当前外汇报价引擎的交易核心逻辑。"
