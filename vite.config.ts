@@ -1,12 +1,10 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vitest/config";
 
-const 配置 = {
-  plugins: [react()],
+export default defineConfig({
+  plugins: react() as Plugin[],
   test: {
     environment: "node",
     globals: true
   }
-};
-
-export default defineConfig(配置);
+});

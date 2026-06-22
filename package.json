@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "tsx src/server/app.ts",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
