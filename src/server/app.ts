@@ -1,5 +1,7 @@
+import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { createServer as createViteServer } from "vite";
 import type { OrderRequest, TradeReceipt } from "../shared/types";
 import { CLIENT_PAIRS } from "./config";
 import { migrate } from "./db";
@@ -22,6 +24,19 @@ const inventoryStore = new InventoryStore();
 const pricing = new PricingEngine(aggregator, synthetic, () => "0");
 const hedge = new HedgeRouter(marketStore);
 const receipts: TradeReceipt[] = [];
+const vite = await createViteServer({ appType: "spa", server: { middlewareMode: true } });
+const createHybridServer = ((...args: unknown[]) => {
+  const requestListener = (typeof args[0] === "function" ? args[0] : args[1]) as RequestListener;
+
+  return createHttpServer((request, response) => {
+    if (request.url?.startsWith("/api/")) {
+      requestListener(request, response);
+      return;
+    }
+
+    vite.middlewares(request, response, () => requestListener(request, response));
+  });
+}) as typeof createHttpServer;
 const tradeService = new TradeService({
   quote: (pair) => pricing.quote(pair),
   inventory: inventoryStore,
@@ -57,8 +72,16 @@ await inventoryStore.seed();
 simulator.onQuote((quote) => marketStore.set(quote));
 simulator.start();
 
-serve({ fetch: app.fetch, port: 5173 });
-console.log("外汇报价引擎运行于 http://localhost:5173");
+serve(
+  {
+    fetch: app.fetch,
+    port: 5173,
+    createServer: createHybridServer
+  },
+  () => {
+    console.log("外汇报价引擎运行于 http://localhost:5173");
+  }
+);
 
 function parseOrderRequest(value: unknown): OrderRequest | undefined {
   if (!isRecord(value)) return undefined;
