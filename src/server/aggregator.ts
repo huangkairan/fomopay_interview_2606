@@ -14,9 +14,10 @@ export class Aggregator {
   ) {}
 
   aggregate(pair: Pair): AggregatedQuote | undefined {
+    const now = this.clock.now();
     const valid = this.store
       .listByPair(pair)
-      .filter((quote) => this.isValidQuote(quote));
+      .filter((quote) => this.isValidQuote(quote, now));
 
     if (valid.length === 0) return undefined;
 
@@ -26,7 +27,7 @@ export class Aggregator {
 
     const bidQuote = valid.reduce((best, quote) => (D(quote.bid).greaterThan(D(best.bid)) ? quote : best));
     const askQuote = valid.reduce((best, quote) => (D(quote.ask).lessThan(D(best.ask)) ? quote : best));
-    const maxAgeMs = Math.max(...valid.map((quote) => this.clock.now() - quote.updatedAt));
+    const maxAgeMs = Math.max(...valid.map((quote) => now - quote.updatedAt));
     const status: QuoteStatus = maxAgeMs >= SOFT_TTL_MS ? "aging" : "fresh";
 
     return {
@@ -41,8 +42,8 @@ export class Aggregator {
     };
   }
 
-  private isValidQuote(quote: RawQuote): boolean {
-    const ageMs = this.clock.now() - quote.updatedAt;
+  private isValidQuote(quote: RawQuote, now: number): boolean {
+    const ageMs = now - quote.updatedAt;
     return ageMs >= 0 && ageMs < HARD_TTL_MS && D(quote.bid).lessThan(D(quote.ask));
   }
 }
