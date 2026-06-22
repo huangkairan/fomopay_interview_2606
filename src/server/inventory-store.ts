@@ -6,12 +6,11 @@ import { D } from "./money";
 import { inventory } from "./schema";
 
 let migrated: Promise<void> | undefined;
+let mutationQueue: Promise<unknown> = Promise.resolve();
 
 export class InventoryStore {
-  private mutationQueue: Promise<unknown> = Promise.resolve();
-
   async seed(): Promise<void> {
-    return this.enqueueMutation(async () => {
+    return enqueueMutation(async () => {
       await this.seedRows();
     });
   }
@@ -27,7 +26,7 @@ export class InventoryStore {
   }
 
   async apply(deltas: InventoryRow[]): Promise<InventoryRow[]> {
-    return this.enqueueMutation(() => this.applyDeltas(deltas));
+    return enqueueMutation(() => this.applyDeltas(deltas));
   }
 
   async get(currency: Currency): Promise<InventoryRow> {
@@ -73,15 +72,6 @@ export class InventoryStore {
     return this.list();
   }
 
-  private enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
-    const run = this.mutationQueue.then(operation, operation);
-    this.mutationQueue = run.then(
-      () => undefined,
-      () => undefined
-    );
-
-    return run;
-  }
 }
 
 export const inventoryStore = new InventoryStore();
@@ -103,6 +93,18 @@ function groupDeltas(deltas: InventoryRow[]): Map<Currency, string> {
 }
 
 export async function resetInventoryForTests(): Promise<void> {
-  await ensureMigrated();
-  await db.delete(inventory);
+  await enqueueMutation(async () => {
+    await ensureMigrated();
+    await db.delete(inventory);
+  });
+}
+
+function enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(operation, operation);
+  mutationQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+
+  return run;
 }

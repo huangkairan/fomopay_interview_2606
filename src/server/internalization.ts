@@ -16,7 +16,9 @@ export function calculateInternalization(current: InventoryRow[], deltas: Invent
     const existing = D(remainingInventory.get(delta.currency) ?? "0");
     const change = D(delta.amount);
 
-    if (existing.isZero() || change.isZero() || sameDirection(existing, change)) {
+    if (change.isZero()) continue;
+
+    if (existing.isZero() || sameDirection(existing, change)) {
       residual.push(delta);
       continue;
     }

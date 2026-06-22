@@ -43,6 +43,16 @@ describe("内部化计算", () => {
     expect(result.residual).toEqual([{ currency: "EUR", amount: "-100" }]);
   });
 
+  it("零增量不进入内部化或残差", () => {
+    const result = calculateInternalization(
+      [{ currency: "EUR", amount: "100" }],
+      [{ currency: "EUR", amount: "0" }]
+    );
+
+    expect(result.internalized).toEqual([]);
+    expect(result.residual).toEqual([]);
+  });
+
   it("负库存向正方向翻转时仅内部化可抵消部分", () => {
     const result = calculateInternalization(
       [{ currency: "USD", amount: "-100" }],
@@ -103,6 +113,27 @@ describe("库存仓库", () => {
     ]);
 
     await expect(store.get("EUR")).resolves.toEqual({ currency: "EUR", amount: "3" });
+  });
+
+  it("不同仓库实例并发 apply() 时不丢失更新", async () => {
+    const firstStore = new InventoryStore();
+    const secondStore = new InventoryStore();
+
+    await Promise.all([
+      firstStore.apply([{ currency: "EUR", amount: "1" }]),
+      secondStore.apply([{ currency: "EUR", amount: "2" }])
+    ]);
+
+    await expect(firstStore.get("EUR")).resolves.toEqual({ currency: "EUR", amount: "3" });
+  });
+
+  it("前一 apply() 失败后后一 apply() 仍可执行", async () => {
+    const store = new InventoryStore();
+
+    await expect(store.apply([{ currency: "EUR", amount: "无效金额" }])).rejects.toThrow();
+    await store.apply([{ currency: "EUR", amount: "5" }]);
+
+    await expect(store.get("EUR")).resolves.toEqual({ currency: "EUR", amount: "5" });
   });
 
   it("seed() 不覆盖既有库存", async () => {
