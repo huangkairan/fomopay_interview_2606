@@ -8,18 +8,12 @@ import { inventory } from "./schema";
 let migrated: Promise<void> | undefined;
 
 export class InventoryStore {
-  async seed(): Promise<void> {
-    await ensureMigrated();
-    const updatedAt = Date.now();
+  private mutationQueue: Promise<unknown> = Promise.resolve();
 
-    await Promise.all(
-      Object.entries(INITIAL_INVENTORY).map(([currency, amount]) =>
-        db
-          .insert(inventory)
-          .values({ currency, amount, updatedAt })
-          .onConflictDoNothing({ target: inventory.currency })
-      )
-    );
+  async seed(): Promise<void> {
+    return this.enqueueMutation(async () => {
+      await this.seedRows();
+    });
   }
 
   async list(): Promise<InventoryRow[]> {
@@ -33,6 +27,32 @@ export class InventoryStore {
   }
 
   async apply(deltas: InventoryRow[]): Promise<InventoryRow[]> {
+    return this.enqueueMutation(() => this.applyDeltas(deltas));
+  }
+
+  async get(currency: Currency): Promise<InventoryRow> {
+    await ensureMigrated();
+    const rows = await db.select().from(inventory).where(eq(inventory.currency, currency)).limit(1);
+    const amount = rows[0]?.amount ?? "0";
+
+    return { currency, amount };
+  }
+
+  private async seedRows(): Promise<void> {
+    await ensureMigrated();
+    const updatedAt = Date.now();
+
+    await Promise.all(
+      Object.entries(INITIAL_INVENTORY).map(([currency, amount]) =>
+        db
+          .insert(inventory)
+          .values({ currency, amount, updatedAt })
+          .onConflictDoNothing({ target: inventory.currency })
+      )
+    );
+  }
+
+  private async applyDeltas(deltas: InventoryRow[]): Promise<InventoryRow[]> {
     await ensureMigrated();
     const grouped = groupDeltas(deltas);
 
@@ -53,12 +73,14 @@ export class InventoryStore {
     return this.list();
   }
 
-  async get(currency: Currency): Promise<InventoryRow> {
-    await ensureMigrated();
-    const rows = await db.select().from(inventory).where(eq(inventory.currency, currency)).limit(1);
-    const amount = rows[0]?.amount ?? "0";
+  private enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.mutationQueue.then(operation, operation);
+    this.mutationQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
 
-    return { currency, amount };
+    return run;
   }
 }
 
@@ -78,4 +100,9 @@ function groupDeltas(deltas: InventoryRow[]): Map<Currency, string> {
   }
 
   return grouped;
+}
+
+export async function resetInventoryForTests(): Promise<void> {
+  await ensureMigrated();
+  await db.delete(inventory);
 }

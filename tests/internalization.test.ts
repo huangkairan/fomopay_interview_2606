@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { InventoryStore, resetInventoryForTests } from "../src/server/inventory-store";
 import { calculateInternalization } from "../src/server/internalization";
 
 describe("内部化计算", () => {
@@ -30,5 +31,94 @@ describe("内部化计算", () => {
 
     expect(result.internalized).toEqual([]);
     expect(result.residual).toEqual([{ currency: "JPY", amount: "-1000000" }]);
+  });
+
+  it("零库存时全部进入残差", () => {
+    const result = calculateInternalization(
+      [{ currency: "EUR", amount: "0" }],
+      [{ currency: "EUR", amount: "-100" }]
+    );
+
+    expect(result.internalized).toEqual([]);
+    expect(result.residual).toEqual([{ currency: "EUR", amount: "-100" }]);
+  });
+
+  it("负库存向正方向翻转时仅内部化可抵消部分", () => {
+    const result = calculateInternalization(
+      [{ currency: "USD", amount: "-100" }],
+      [{ currency: "USD", amount: "150" }]
+    );
+
+    expect(result.internalized).toEqual([{ currency: "USD", amount: "100" }]);
+    expect(result.residual).toEqual([{ currency: "USD", amount: "50" }]);
+  });
+
+  it("多币种同次输入分别计算", () => {
+    const result = calculateInternalization(
+      [
+        { currency: "EUR", amount: "100" },
+        { currency: "JPY", amount: "-200" }
+      ],
+      [
+        { currency: "EUR", amount: "-30" },
+        { currency: "JPY", amount: "250" }
+      ]
+    );
+
+    expect(result.internalized).toEqual([
+      { currency: "EUR", amount: "-30" },
+      { currency: "JPY", amount: "200" }
+    ]);
+    expect(result.residual).toEqual([{ currency: "JPY", amount: "50" }]);
+  });
+
+  it("同币种重复增量不得超过可抵消库存", () => {
+    const result = calculateInternalization(
+      [{ currency: "EUR", amount: "100" }],
+      [
+        { currency: "EUR", amount: "-70" },
+        { currency: "EUR", amount: "-70" }
+      ]
+    );
+
+    expect(result.internalized).toEqual([
+      { currency: "EUR", amount: "-70" },
+      { currency: "EUR", amount: "-30" }
+    ]);
+    expect(result.residual).toEqual([{ currency: "EUR", amount: "-40" }]);
+  });
+});
+
+describe("库存仓库", () => {
+  beforeEach(async () => {
+    await resetInventoryForTests();
+  });
+
+  it("apply() 并发执行时不丢失更新", async () => {
+    const store = new InventoryStore();
+
+    await Promise.all([
+      store.apply([{ currency: "EUR", amount: "1" }]),
+      store.apply([{ currency: "EUR", amount: "2" }])
+    ]);
+
+    await expect(store.get("EUR")).resolves.toEqual({ currency: "EUR", amount: "3" });
+  });
+
+  it("seed() 不覆盖既有库存", async () => {
+    const store = new InventoryStore();
+    await store.apply([{ currency: "EUR", amount: "10" }]);
+
+    await store.seed();
+
+    await expect(store.get("EUR")).resolves.toEqual({ currency: "EUR", amount: "10" });
+  });
+
+  it("apply() 会从零插入未存在库存行", async () => {
+    const store = new InventoryStore();
+
+    await store.apply([{ currency: "GBP", amount: "7" }]);
+
+    await expect(store.get("GBP")).resolves.toEqual({ currency: "GBP", amount: "7" });
   });
 });
